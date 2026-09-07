@@ -29,6 +29,7 @@ class StoreUserRequest extends FormRequest
             'name' => ['required', 'string', 'max:255', 'regex:/^[\pL\s\'-]+$/u'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'role_id' => ['required', 'integer', Rule::exists('roles', 'id')],
+            'phone' => ['nullable', 'string', 'max:20'],
             'password' => $this->passwordRules(),
         ];
     }

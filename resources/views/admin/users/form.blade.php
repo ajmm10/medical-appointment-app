@@ -166,6 +166,19 @@
                 </p>
             </div>
 
+            <div class="space-y-2">
+                <x-wire-input
+                    label="Telefono"
+                    name="phone"
+                    placeholder="+521XXXXXXXXXX"
+                    value="{{ old('phone') }}"
+                    autocomplete="tel"
+                />
+                <p class="text-xs leading-5 text-slate-500">
+                    Formato internacional. Se usara para enviar confirmaciones por WhatsApp.
+                </p>
+            </div>
+
             <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 md:col-span-2">
                 <div class="space-y-1">
                     <h2 class="text-base font-semibold text-slate-900">Credenciales de acceso</h2>

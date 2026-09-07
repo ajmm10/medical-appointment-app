@@ -64,5 +64,41 @@
             <i class="fa-solid fa-user-injured h-5 w-5"></i>
             <span>Pacientes</span>
         </a>
+
+        <a
+            href="{{ route('admin.doctors.index') }}"
+            @class([
+                'flex items-center gap-3 rounded-md px-3 py-2 text-base transition',
+                'bg-slate-100 text-slate-900' => request()->routeIs('admin.doctors.*'),
+                'text-slate-700 hover:bg-slate-100' => ! request()->routeIs('admin.doctors.*'),
+            ])
+        >
+            <i class="fa-solid fa-user-doctor h-5 w-5"></i>
+            <span>Doctores</span>
+        </a>
+
+        <a
+            href="{{ route('admin.appointments.index') }}"
+            @class([
+                'flex items-center gap-3 rounded-md px-3 py-2 text-base transition',
+                'bg-slate-100 text-slate-900' => request()->routeIs('admin.appointments.*'),
+                'text-slate-700 hover:bg-slate-100' => ! request()->routeIs('admin.appointments.*'),
+            ])
+        >
+            <i class="fa-solid fa-calendar-check h-5 w-5"></i>
+            <span>Citas médicas</span>
+        </a>
+
+        <a
+            href="{{ route('admin.insurances.index') }}"
+            @class([
+                'flex items-center gap-3 rounded-md px-3 py-2 text-base transition',
+                'bg-slate-100 text-slate-900' => request()->routeIs('admin.insurances.*'),
+                'text-slate-700 hover:bg-slate-100' => ! request()->routeIs('admin.insurances.*'),
+            ])
+        >
+            <i class="fa-solid fa-shield-halved h-5 w-5"></i>
+            <span>Convenios de Seguro</span>
+        </a>
     </nav>
 </aside>

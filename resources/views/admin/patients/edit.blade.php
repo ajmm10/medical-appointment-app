@@ -8,8 +8,12 @@ $errorGroups = [
     'contacto-emergencia' => ['emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relationship'],
 ];
 
-// Pestaña por defecto
-$initialTab = 'datos-personales';
+// Pestaña por defecto (puede venir indicada por la URL, ej. ?tab=antecedentes)
+$initialTab = request()->query('tab', 'datos-personales');
+
+if (! array_key_exists($initialTab, $errorGroups) && $initialTab !== 'datos-personales') {
+    $initialTab = 'datos-personales';
+}
 
 // Si hay errores, buscamos en qué grupo están para abrir esa pestaña
 foreach ($errorGroups as $tabName => $fields) {

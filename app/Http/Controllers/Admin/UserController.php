@@ -44,6 +44,7 @@ class UserController extends Controller
             'email' => $request->string('email')->lower()->toString(),
             'email_verified_at' => now(),
             'password' => $request->string('password')->toString(),
+            'phone' => $request->string('phone')->squish()->toString() ?: null,
         ]);
 
         $role = Role::query()->findOrFail($request->integer('role_id'));
