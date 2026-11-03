@@ -1,0 +1,12 @@
+# ZAP baseline rule overrides. Format: ruleId<TAB>level<TAB>urlRegex
+# Levels accepted by zap-baseline.py: IGNORE, INFO, WARN, FAIL.
+# 10096: timestamp disclosure in static assets; no impact for this lab.
+10096	IGNORE	.*
+# 10063: Permissions-Policy is not required to demonstrate the tested controls.
+10063	IGNORE	.*
+# 10049: storable/cacheable content on public login/registration pages.
+10049	IGNORE	.*
+# 10035: HSTS is not applicable when scanning plain HTTP locally.
+10035	IGNORE	.*
+# 10015: cache-control on authenticated pages is covered by manual review.
+10015	IGNORE	.*

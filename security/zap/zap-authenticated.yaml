@@ -1,0 +1,63 @@
+env:
+  contexts:
+    - name: medical-appointment-app-authenticated
+      urls:
+        - http://127.0.0.1:8000
+      includePaths:
+        - http://127.0.0.1:8000.*
+      excludePaths:
+        - .*/logout.*
+        - .*/up$
+        - .*\.(css|js|png|jpe?g|gif|svg|ico|woff2?|ttf)(\?.*)?$
+      authentication:
+        method: form
+        parameters:
+          loginPageUrl: http://127.0.0.1:8000/login
+          loginRequestUrl: http://127.0.0.1:8000/login
+          loginRequestBody: email={%username%}&password={%password%}
+        verification:
+          method: response
+          loggedInRegex: \Q/admin\E
+          loggedOutRegex: \Q/login\E
+      sessionManagement:
+        method: cookie
+      users:
+        - name: admin
+          credentials:
+            username: test@test.com
+            password: password
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: spider
+    parameters:
+      context: medical-appointment-app-authenticated
+      user: admin
+      maxDuration: 3
+      maxDepth: 6
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 3
+
+  - type: activeScan
+    parameters:
+      context: medical-appointment-app-authenticated
+      user: admin
+      maxRuleDurationInMins: 2
+      maxScanDurationInMins: 10
+
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk/security/reports
+      reportFile: zap-authenticated.html
+
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk/security/reports
+      reportFile: zap-authenticated.json

@@ -1,0 +1,147 @@
+name: Security and E2E
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Pest, Playwright y analisis estatico
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: sqlite3, pdo_sqlite, mbstring, openssl, tokenizer, xml, ctype, json, bcmath, fileinfo
+          coverage: none
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalar dependencias PHP
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Preparar entorno
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Instalar dependencias Node y compilar
+        run: |
+          npm ci
+          npm run build
+
+      - name: Pest
+        run: php artisan test --compact
+
+      - name: Analisis estatico
+        run: npm run security:static
+
+      - name: Auditoria de dependencias
+        shell: pwsh
+        run: ./scripts/security-audit.ps1
+
+      - name: Instalar Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright E2E
+        run: npm run test:e2e
+
+      - name: Publicar reportes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-e2e-reports
+          if-no-files-found: ignore
+          path: |
+            security/reports
+            storage/playwright/report
+            storage/playwright/junit.xml
+            test-results
+
+  zap:
+    name: OWASP ZAP baseline y autenticado
+    runs-on: ubuntu-latest
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: sqlite3, pdo_sqlite, mbstring, openssl, tokenizer, xml, ctype, json, bcmath, fileinfo
+          coverage: none
+
+      - name: Instalar dependencias PHP
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Compilar assets para ZAP
+        run: |
+          npm ci
+          npm run build
+
+      - name: Preparar aplicacion para ZAP
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          touch database/zap.sqlite
+          export DB_CONNECTION=sqlite
+          export DB_DATABASE="$PWD/database/zap.sqlite"
+          export APP_URL=http://127.0.0.1:8000
+          export APP_DEBUG=false
+          export SESSION_DRIVER=file
+          export CACHE_STORE=file
+          export QUEUE_CONNECTION=sync
+          php artisan config:clear
+          php artisan migrate:fresh --seed --force
+          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/laravel-zap.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/up >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+
+      - name: ZAP baseline
+        continue-on-error: true
+        run: |
+          mkdir -p security/reports
+          docker run --rm --network host -v "$PWD:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
+            -t http://127.0.0.1:8000 \
+            -r /zap/wrk/security/reports/zap-baseline.html \
+            -J /zap/wrk/security/reports/zap-baseline.json \
+            -c /zap/wrk/security/zap/rules.tsv
+
+      - name: ZAP autenticado
+        continue-on-error: true
+        run: |
+          docker run --rm --network host -v "$PWD:/zap/wrk:rw" \
+            --entrypoint zap.sh ghcr.io/zaproxy/zaproxy:stable \
+            -cmd -autorun /zap/wrk/security/zap/zap-authenticated.yaml
+
+      - name: Publicar reportes ZAP
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-reports
+          if-no-files-found: ignore
+          path: security/reports/zap-*

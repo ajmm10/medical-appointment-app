@@ -214,3 +214,13 @@ it('validates role name when updating a role', function () {
         'name' => $roleA->name,
     ])->assertSessionHasErrors('name');
 });
+
+it('renders the system protection badge in the roles datatable', function () {
+    $this->seed(\Database\Seeders\RoleSeeder::class);
+    $this->actingAs(User::factory()->create());
+
+    $this->get('/admin/roles')
+        ->assertOk()
+        ->assertSee('Sistema')
+        ->assertSee('Protegido');
+});

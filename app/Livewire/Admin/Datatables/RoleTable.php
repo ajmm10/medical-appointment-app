@@ -14,6 +14,7 @@ class RoleTable extends DataTableComponent
     {
         $this->setPrimaryKey('id');
         $this->setDefaultSort('id');
+        $this->setAdditionalSelects(['roles.is_system']);
         $this->setPerPage(10);
         $this->setPerPageAccepted([10, 25, 50]);
         $this->setSearchPlaceholder('Buscar');

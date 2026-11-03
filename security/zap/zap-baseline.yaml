@@ -1,0 +1,46 @@
+env:
+  contexts:
+    - name: medical-appointment-app
+      urls:
+        - http://127.0.0.1:8000
+      includePaths:
+        - http://127.0.0.1:8000.*
+      excludePaths:
+        - .*/logout.*
+        - .*/up$
+        - .*\.(css|js|png|jpe?g|gif|svg|ico|woff2?|ttf)(\?.*)?$
+      sessionManagement:
+        method: cookie
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: spider
+    parameters:
+      context: medical-appointment-app
+      maxDuration: 2
+      maxDepth: 6
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 3
+
+  - type: activeScan
+    parameters:
+      context: medical-appointment-app
+      maxRuleDurationInMins: 2
+      maxScanDurationInMins: 10
+
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk/security/reports
+      reportFile: zap-baseline.html
+
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk/security/reports
+      reportFile: zap-baseline.json

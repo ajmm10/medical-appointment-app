@@ -18,6 +18,12 @@
 /public/storage
 /storage/*.key
 /storage/pail
+/storage/playwright
+/test-results
+/security/reports/*.json
+/security/reports/*.html
+/security/reports/*.pid
+/security/zap/local-*.yaml
 /vendor
 Homestead.json
 Homestead.yaml
