@@ -1,0 +1,304 @@
+name: CI
+
+# Las cuatro etapas corren en paralelo y "Veredicto" junta sus resultados en
+# resumen.json, que es lo único que lee n8n para comentar y avisar por Telegram.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      motivo:
+        description: Quién o qué lanzó esta ejecución
+        required: false
+        default: manual
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  PHP_VERSION: '8.4'
+  NODE_VERSION: '22'
+
+jobs:
+  calidad:
+    name: Calidad y pruebas
+    runs-on: ubuntu-latest
+    outputs:
+      lint_hallazgos: ${{ steps.lint.outputs.hallazgos }}
+      pruebas_fallidas: ${{ steps.pest.outputs.fallidas }}
+
+    steps:
+      - name: Obtener el código
+        uses: actions/checkout@v5
+
+      - name: Preparar PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: sqlite3, pdo_sqlite, mbstring, openssl, tokenizer, xml, ctype, json, bcmath, fileinfo
+          coverage: none
+
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Instalar dependencias de PHP
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Preparar el entorno
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Pint
+        id: lint
+        run: |
+          mkdir -p security/reports
+          # --exit-zero no existe en Pint: se guarda el reporte y se decide después,
+          # para que el conteo llegue a resumen.json aunque la etapa falle.
+          vendor/bin/pint --test --format=json > security/reports/pint.json || true
+          echo "hallazgos=$(node scripts/ci-salidas.mjs pint security/reports/pint.json)" >> "$GITHUB_OUTPUT"
+          vendor/bin/pint --test
+
+      - name: Pest
+        id: pest
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p security/reports
+          set +e
+          php artisan test --log-junit security/reports/pest.xml
+          codigo=$?
+          set -e
+          echo "fallidas=$(node scripts/ci-salidas.mjs fallidas security/reports/pest.xml)" >> "$GITHUB_OUTPUT"
+          exit $codigo
+
+      - name: Guardar reportes de calidad
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: calidad
+          if-no-files-found: ignore
+          path: security/reports/
+
+  secretos:
+    name: Escaneo de secretos
+    runs-on: ubuntu-latest
+    outputs:
+      analisis_estatico: ${{ steps.estatico.outputs.resumen }}
+
+    steps:
+      - name: Obtener el código
+        # Sin todo el historial gitleaks no sirve: un secreto borrado en un commit
+        # posterior sigue estando en los commits anteriores.
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Análisis estático propio
+        id: estatico
+        run: |
+          mkdir -p security/reports
+          node security/static-analysis.mjs || true
+          echo "resumen=$(node scripts/ci-salidas.mjs estatico security/reports/static-analysis.json)" >> "$GITHUB_OUTPUT"
+
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
+
+      - name: Guardar reportes estáticos
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: estatico
+          if-no-files-found: ignore
+          path: security/reports/static-analysis.*
+
+  e2e:
+    name: Pruebas end-to-end
+    runs-on: ubuntu-latest
+    outputs:
+      pruebas_fallidas: ${{ steps.playwright.outputs.fallidas }}
+
+    steps:
+      - name: Obtener el código
+        uses: actions/checkout@v5
+
+      - name: Preparar PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: sqlite3, pdo_sqlite, mbstring, openssl, tokenizer, xml, ctype, json, bcmath, fileinfo
+          coverage: none
+
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Instalar dependencias
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          npm ci
+
+      - name: Preparar el entorno
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          npm run build
+
+      - name: Instalar Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright
+        id: playwright
+        run: |
+          set +e
+          npm run test:e2e
+          codigo=$?
+          set -e
+          echo "fallidas=$(node scripts/ci-salidas.mjs fallidas storage/playwright/junit.xml)" >> "$GITHUB_OUTPUT"
+          exit $codigo
+
+      - name: Guardar reportes end-to-end
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e
+          if-no-files-found: ignore
+          path: |
+            storage/playwright/report
+            storage/playwright/junit.xml
+            test-results
+
+  zap:
+    name: Seguridad dinámica (ZAP)
+    runs-on: ubuntu-latest
+    outputs:
+      alertas: ${{ steps.alertas.outputs.alertas }}
+
+    steps:
+      - name: Obtener el código
+        uses: actions/checkout@v5
+
+      - name: Preparar PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: sqlite3, pdo_sqlite, mbstring, openssl, tokenizer, xml, ctype, json, bcmath, fileinfo
+          coverage: none
+
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Instalar dependencias
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          npm ci
+          npm run build
+
+      - name: Levantar la aplicación
+        env:
+          DB_CONNECTION: sqlite
+          APP_URL: http://127.0.0.1:8000
+          APP_DEBUG: 'false'
+          SESSION_DRIVER: file
+          CACHE_STORE: file
+          QUEUE_CONNECTION: sync
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          touch database/zap.sqlite
+          export DB_DATABASE="$PWD/database/zap.sqlite"
+          php artisan config:clear
+          php artisan migrate:fresh --seed --force --no-interaction
+          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/laravel-zap.log 2>&1 &
+          for i in $(seq 1 45); do
+            curl -fsS http://127.0.0.1:8000/up >/dev/null && exit 0
+            sleep 2
+          done
+          echo "La aplicación no respondió en /up"; cat /tmp/laravel-zap.log; exit 1
+
+      - name: ZAP baseline
+        id: escaneo
+        continue-on-error: true
+        run: |
+          mkdir -p security/reports
+          chmod a+w security/reports
+          docker run --rm --network host -v "$PWD:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
+            -t http://127.0.0.1:8000 \
+            -r security/reports/zap-baseline.html \
+            -J security/reports/zap-baseline.json \
+            -c security/zap/rules.tsv
+
+      - name: Leer las alertas
+        id: alertas
+        if: ${{ !cancelled() }}
+        run: echo "alertas=$(node scripts/ci-salidas.mjs zap security/reports/zap-baseline.json security/zap/rules.tsv)" >> "$GITHUB_OUTPUT"
+
+      - name: Guardar reportes de ZAP
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap
+          if-no-files-found: ignore
+          path: security/reports/zap-*
+
+      - name: Veredicto de ZAP
+        # El paso del escaneo no rompe la etapa por sí mismo: así el reporte siempre
+        # se sube y las alertas llegan a resumen.json. Lo que decide es su resultado.
+        if: ${{ steps.escaneo.outcome == 'failure' }}
+        run: |
+          echo "ZAP marcó alertas FAIL. Revisa el artefacto zap."
+          exit 1
+
+  veredicto:
+    name: Veredicto
+    runs-on: ubuntu-latest
+    needs: [calidad, secretos, e2e, zap]
+    # Corre aunque alguna etapa haya fallado: para eso existe.
+    if: ${{ !cancelled() }}
+
+    steps:
+      - name: Obtener el código
+        uses: actions/checkout@v5
+
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Armar resumen.json
+        # Lo que controla quien lanza la ejecución va por env:, nunca dentro del script.
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          RAMA: ${{ github.head_ref || github.ref_name }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          MOTIVO: ${{ inputs.motivo }}
+        run: node scripts/resumen.mjs generar > resumen.json
+
+      - name: Guardar resumen.json
+        uses: actions/upload-artifact@v4
+        with:
+          name: resumen
+          path: resumen.json
+          retention-days: 7
+
+      - name: Veredicto
+        run: node scripts/resumen.mjs verificar resumen.json
