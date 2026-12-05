@@ -1,9 +1,8 @@
 name: Security and E2E
 
+# Reemplazado por ci.yaml, que cubre estas mismas etapas y además escanea
+# secretos y emite resumen.json. Se conserva, pero solo se lanza a mano.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
