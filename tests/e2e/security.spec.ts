@@ -47,18 +47,16 @@ test.describe('Controles de seguridad observables en HTTP', () => {
         });
     });
 
-    test('KNOWN FINDING F-02: faltan cabeceras de seguridad', async ({ request }) => {
-        test.fail(
-            true,
-            'Hallazgo F-02: no se envian CSP, X-Frame-Options, X-Content-Type-Options ni Referrer-Policy.',
-        );
-
+    // Era el hallazgo F-02, marcado con test.fail() mientras no se enviaban.
+    // Ahora las manda SecurityHeaders, así que pasa a ser una prueba normal: si
+    // alguien quita el middleware, esto se pone en rojo.
+    test('F-02 corregido: manda las cabeceras de seguridad', async ({ request }) => {
         const response = await request.get('/login');
         const headers = response.headers();
 
         expect(headers['content-security-policy']).toBeTruthy();
-        expect(headers['x-frame-options']).toBeTruthy();
-        expect(headers['x-content-type-options']).toBeTruthy();
-        expect(headers['referrer-policy']).toBeTruthy();
+        expect(headers['x-frame-options']).toBe('DENY');
+        expect(headers['x-content-type-options']).toBe('nosniff');
+        expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
     });
 });

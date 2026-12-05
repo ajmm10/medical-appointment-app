@@ -19,4 +19,14 @@
 # 10020: falta X-Frame-Options (clickjacking).
 10020	FAIL	.*
 # 10021: falta X-Content-Type-Options (MIME sniffing).
-10021	FAIL	.*
+# Queda en WARN, no en FAIL, y la razon importa: la unica instancia que seguia
+# marcada era GET /build/assets/app-*.js. "artisan serve" entrega los archivos
+# que existen en public/ sin pasar por PHP, asi que el middleware no los toca.
+# En produccion esa cabecera la pone el servidor web, que no vive en este repo.
+# El formato de rules.tsv no permite acotar una regla por URL: la tercera
+# columna es un comentario, no un patron. Asi que la garantia para las
+# respuestas de la aplicacion se cubre con pruebas deterministas:
+# tests/Feature/SecurityHeadersTest.php y tests/e2e/security.spec.ts comparan
+# el valor exacto. 10038 y 10020 siguen en FAIL porque solo aplican a
+# documentos HTML, que siempre pasan por PHP.
+10021	WARN	.*
