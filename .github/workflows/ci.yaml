@@ -255,7 +255,17 @@ jobs:
       - name: Leer las alertas
         id: alertas
         if: ${{ !cancelled() }}
-        run: echo "alertas=$(node scripts/ci-salidas.mjs zap security/reports/zap-baseline.json security/zap/rules.tsv)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "alertas=$(node scripts/ci-salidas.mjs zap security/reports/zap-baseline.json security/zap/rules.tsv)" >> "$GITHUB_OUTPUT"
+          echo "--- URLs de cada alerta que rompe el pipeline ---"
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("security/reports/zap-baseline.json","utf8"));
+            for (const s of r.site ?? []) for (const a of s.alerts ?? []) {
+              if (!["10038","10020","10021"].includes(a.pluginid)) continue;
+              console.log(a.pluginid, a.name);
+              for (const i of a.instances ?? []) console.log("   ", i.method, i.uri);
+            }
+          '
 
       - name: Guardar reportes de ZAP
         if: ${{ !cancelled() }}
