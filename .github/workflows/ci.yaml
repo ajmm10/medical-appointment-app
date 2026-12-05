@@ -250,7 +250,12 @@ jobs:
             -t http://127.0.0.1:8000 \
             -r security/reports/zap-baseline.html \
             -J security/reports/zap-baseline.json \
-            -c security/zap/rules.tsv
+            -c security/zap/rules.tsv \
+            -I
+          # -I: las advertencias no devuelven error. Sin él, zap-baseline sale con
+          # código 2 ante cualquier WARN y la etapa nunca podría quedar en verde:
+          # siempre hay avisos informativos. Lo que rompe el pipeline son los FAIL,
+          # que es lo que rules.tsv decide.
 
       - name: Leer las alertas
         id: alertas
