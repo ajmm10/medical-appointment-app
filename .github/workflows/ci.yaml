@@ -45,14 +45,20 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
+          cache: npm
 
-      - name: Instalar dependencias de PHP
-        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Instalar dependencias
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          npm ci
 
       - name: Preparar el entorno
         run: |
           cp .env.example .env
           php artisan key:generate
+          # Las pruebas de Feature renderizan vistas con @vite: sin los assets
+          # compilados, Blade lanza ViteManifestNotFoundException y devuelve 500.
+          npm run build
 
       - name: Pint
         id: lint
