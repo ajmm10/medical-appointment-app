@@ -33,7 +33,7 @@ class SecurityHeaders
         'font-src' => "'self' https://fonts.bunny.net data:",
         'img-src' => "'self' data:",
         'connect-src' => "'self'",
-        'frame-ancestors' => "'none'",
+        'frame-ancestors' => "'self'",
         'base-uri' => "'self'",
         'form-action' => "'self'",
     ];
@@ -42,7 +42,7 @@ class SecurityHeaders
      * @var array<string, string>
      */
     private const CABECERAS = [
-        'X-Frame-Options' => 'DENY',
+        'X-Frame-Options' => 'SAMEORIGIN',
         'X-Content-Type-Options' => 'nosniff',
         'Referrer-Policy' => 'strict-origin-when-cross-origin',
         'Cross-Origin-Opener-Policy' => 'same-origin',
